@@ -1,63 +1,55 @@
-import { createServer, IncomingMessage, ServerResponse } from "node:http";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { MAX_RECORDS, validateImport } from "./domain.js";
 
-const port = Number(process.env.PORT ?? 4173);
-const dataDirectory = path.resolve(process.env.ECO_DATA_DIR ?? ".data");
-const dataFile = path.join(dataDirectory, "government-import-validator.json");
-type RecordItem = { id: string; status: string; createdAt: string; [key: string]: unknown };
-
-async function load(): Promise<RecordItem[]> {
-  await mkdir(dataDirectory, { recursive: true });
-  try {
-    return JSON.parse(await readFile(dataFile, "utf8")) as RecordItem[];
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
-}
-
-async function save(records: RecordItem[]): Promise<void> {
-  await mkdir(dataDirectory, { recursive: true });
-  const temporary = dataFile + ".tmp";
-  await writeFile(temporary, JSON.stringify(records, null, 2), "utf8");
-  await mkdir(dataDirectory, { recursive: true });
-  const { rename } = await import("node:fs/promises");
-  await rename(temporary, dataFile);
-}
+const MAX_BODY_BYTES = 1_048_576;
 
 function send(response: ServerResponse, status: number, body: unknown): void {
-  response.writeHead(status, { "content-type": "application/json" });
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   response.end(JSON.stringify(body));
 }
 
-async function body(request: IncomingMessage): Promise<RecordItem> {
-  let text = "";
-  for await (const chunk of request) text += chunk;
-  const value = JSON.parse(text) as Partial<RecordItem>;
-  if (typeof value.id !== "string" || !value.id.trim()) throw new Error("id is required");
-  if (typeof value.status !== "string" || !value.status.trim()) throw new Error("status is required");
-  return { id: value.id.trim(), status: value.status.trim(), createdAt: new Date().toISOString(), ...value };
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  let body = "";
+  for await (const chunk of request) {
+    body += chunk.toString();
+    if (Buffer.byteLength(body, "utf8") > MAX_BODY_BYTES) {
+      throw Object.assign(new Error(`Request body exceeds ${MAX_BODY_BYTES} bytes.`), { status: 413 });
+    }
+  }
+  try {
+    return JSON.parse(body) as unknown;
+  } catch {
+    throw Object.assign(new Error("Request body must be valid JSON."), { status: 400 });
+  }
 }
 
-const server = createServer(async (request, response) => {
-  try {
-    if (request.method === "GET" && request.url === "/health") return send(response, 200, { status: "ok", service: "eco-government-import-validator" });
-    if (request.url === "/cases") {
-      const records = await load();
-      if (request.method === "GET") return send(response, 200, { records });
-      if (request.method === "POST") {
-        const record = await body(request);
-        if (records.some((item) => item.id === record.id)) return send(response, 409, { error: "id already exists" });
-        records.push(record);
-        await save(records);
-        return send(response, 201, record);
-      }
+export function createApp(): Server {
+  return createServer(async (request, response) => {
+    const url = new URL(request.url ?? "/", "http://localhost");
+    if (request.method === "GET" && url.pathname === "/health") {
+      return send(response, 200, { status: "ok", service: "eco-government-import-validator" });
     }
-    send(response, 404, { error: "not found" });
-  } catch (error) {
-    send(response, 400, { error: error instanceof Error ? error.message : "invalid request" });
-  }
-});
+    if (request.method === "GET" && url.pathname === "/") {
+      return send(response, 200, { service: "eco-government-import-validator", endpoint: "POST /validate", maxRecords: MAX_RECORDS });
+    }
+    if (request.method !== "POST" || url.pathname !== "/validate") {
+      return send(response, 404, { error: "not_found", message: "Route not found." });
+    }
+    try {
+      const result = validateImport(await readJson(request));
+      return send(response, 200, result);
+    } catch (error) {
+      const status = typeof error === "object" && error !== null && "status" in error
+        ? Number(error.status) : 400;
+      return send(response, status, { error: status === 413 ? "payload_too_large" : "invalid_request", message: error instanceof Error ? error.message : "Invalid request." });
+    }
+  });
+}
 
-server.listen(port, "127.0.0.1", () => console.log("eco-government-import-validator listening on http://127.0.0.1:" + port));
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const port = Number(process.env.PORT ?? 4173);
+  const server = createApp();
+  server.listen(port, "127.0.0.1", () => console.log(`eco-government-import-validator listening on http://127.0.0.1:${port}`));
+}
