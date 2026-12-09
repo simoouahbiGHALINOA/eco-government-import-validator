@@ -1,21 +1,77 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
+import { validateImport, MAX_RECORDS } from "../dist/domain.js";
+import { createApp } from "../dist/server.js";
 
-test("domain record has stable validation rules", () => {
-  const id = "demo-1";
-  assert.equal(typeof id, "string");
-  assert.equal(id.trim(), id);
+const service = (id = "svc-1") => ({
+  kind: "service",
+  id,
+  name: "Permit desk",
+  department: "Civic services",
+  status: "active",
+  updatedAt: "2026-10-12T12:00:00Z",
 });
 
-test("domain collection name is unique and explicit", () => {
-  assert.equal("cases", "cases");
-  assert.notEqual("cases", "");
+test("validates service, citizen, and project records with strict fields", () => {
+  const result = validateImport({ records: [
+    service(),
+    { kind: "citizen", id: "cit-1", fullName: "A. Resident", status: "active" },
+    { kind: "project", id: "prj-1", name: "Library", department: "Public works", status: "planned", startDate: "2026-11-01T00:00:00Z" },
+  ] });
+  assert.equal(result.valid, true);
+  assert.equal(result.accepted, 3);
+  assert.deepEqual(result.rows.map((row) => row.record?.kind), ["service", "citizen", "project"]);
 });
 
-test("temporary data directory can be isolated", async () => {
-  const directory = await mkdtemp(path.join(os.tmpdir(), "government-"));
-  assert.equal(path.basename(directory).startsWith("government-"), true);
+test("returns row diagnostics and rejects duplicates and unknown fields", () => {
+  const result = validateImport({ records: [
+    service("same"),
+    { ...service("same"), internalNote: "unexpected" },
+    { kind: "project", id: "later", name: "Bridge", department: "Works", status: "active", startDate: "2026-12-01T00:00:00Z", endDate: "2026-01-01T00:00:00Z" },
+  ] });
+  assert.equal(result.valid, false);
+  assert.equal(result.accepted, 1);
+  assert.equal(result.rejected, 2);
+  assert.ok(result.diagnostics.some((item) => item.code === "unknown_field" && item.index === 1));
+  assert.ok(result.diagnostics.some((item) => item.code === "duplicate_id" && item.index === 1));
+  assert.ok(result.diagnostics.some((item) => item.code === "date_order" && item.index === 2));
+});
+
+test("enforces import count and per-record size limits", () => {
+  const tooMany = validateImport({ records: Array.from({ length: MAX_RECORDS + 1 }, () => service()) });
+  assert.equal(tooMany.valid, false);
+  assert.equal(tooMany.diagnostics[0].code, "record_limit_exceeded");
+
+  const large = validateImport({ records: [{ ...service(), name: "x".repeat(16_400) }] });
+  assert.equal(large.rows[0].valid, false);
+  assert.ok(large.diagnostics.some((item) => item.code === "record_too_large"));
+
+  const impossibleDate = validateImport({ records: [{ ...service(), updatedAt: "2026-02-31T12:00:00Z" }] });
+  assert.equal(impossibleDate.valid, false);
+  assert.ok(impossibleDate.diagnostics.some((item) => item.code === "invalid_datetime"));
+});
+
+test("HTTP endpoint returns row diagnostics and rejects oversized requests", async (t) => {
+  const app = createApp();
+  const server = app;
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve())));
+  const address = server.address();
+  assert.ok(address && typeof address === "object");
+  const base = `http://127.0.0.1:${address.port}`;
+
+  const response = await fetch(`${base}/validate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ records: [service()] }),
+  });
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).accepted, 1);
+
+  const oversized = await fetch(`${base}/validate`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ records: [service()], padding: "x".repeat(1_050_000) }),
+  });
+  assert.equal(oversized.status, 413);
 });

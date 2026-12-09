@@ -1,48 +1,40 @@
-# eco-government-import-validator
+# ECO Government Import Validator
 
-A typed batch-import pipeline with schema validation, normalization, and rejection reporting.
+Strict, dependency-light TypeScript validation for government **service**, **citizen**, and **project** imports. It reports row-level diagnostics and applies request, record-count, and per-record size limits. Validation is deliberately non-persistent: submit records to validate their shape before handing them to an authorized import process.
 
-## Domain
+## Run locally
 
-This repository implements a concrete public administration design around cases and process-step records.
-
-## Architecture
-
-- Domain-specific entity validation
-- Atomic JSON persistence with startup recovery
-- Immutable audit history
-- REST-style HTTP endpoints
-- Dependency-free runtime
-- Focused unit/integration tests
-- GitHub Actions CI
-
-## API
-
-Start with:
-
-```powershell
+```sh
 npm ci
+npm run check
+npm run lint
+npm test
+npm run build
 npm start
 ```
 
-- `GET /health`
-- `GET /cases`
-- `POST /cases`
+The HTTP server listens on `127.0.0.1:4173` by default; set `PORT` to change the port.
+
+## API
+
+- `GET /health` — readiness and service name.
+- `POST /validate` — validate `{ "records": [...] }`; invalid rows are returned with diagnostics, not persisted.
+- Maximum request body: 1 MiB.
+- Maximum batch: 1,000 records.
+- Maximum serialized record: 16 KiB.
 
 Example:
 
-```powershell
-curl.exe -H "Content-Type: application/json" -d "{\"id\":\"demo-1\",\"status\":\"active\"}" http://127.0.0.1:4173/cases
+```sh
+curl -sS -X POST http://127.0.0.1:4173/validate \
+  -H 'content-type: application/json' \
+  -d '{"records":[{"kind":"service","id":"permit-desk","name":"Permit desk","department":"Civic services","status":"active","updatedAt":"2026-10-12T12:00:00Z"}]}'
 ```
 
-## Tests
+Rows identify their source index, validity, normalized record (when accepted), and diagnostics with stable `code`, `path`, and human-readable `message`. Entity-specific allowed fields are strict; IDs must be unique within a kind in one batch. Citizen imports intentionally accept only a name, optional email, and active/inactive status—do not send national identifiers or other unnecessary sensitive data.
 
-```powershell
-npm ci
-npm test
-npm run check
-```
+See [architecture](docs/architecture.md) and the [documentation index](docs/index.html).
 
-## Scope
+## Privacy and deployment
 
-This is a complete standalone starter with real validation and persistence. It is not a hosted SaaS deployment, and external identity, scaling, and operator integrations are intentionally not included.
+The validator does not persist or authenticate submissions and binds to loopback by default. It is a local validation component, not a public import gateway. Production use requires an authorized caller, transport security, privacy controls, and a separate reviewed persistence/import workflow.
