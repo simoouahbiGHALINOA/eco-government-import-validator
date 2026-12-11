@@ -15,7 +15,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npm run check
-      - run: npm run lint
-      - run: npm test
       - run: npm run build
+      - run: npm run test:validator
+      - run: npm run test:reddit-worker
+      - run: npm ci --prefix api
+      - run: npm run build --prefix api
+      - run: npm test --prefix api

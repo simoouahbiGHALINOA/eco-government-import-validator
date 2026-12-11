@@ -1,40 +1,77 @@
-# ECO Government Import Validator
+<div align="center">
 
-Strict, dependency-light TypeScript validation for government **service**, **citizen**, and **project** imports. It reports row-level diagnostics and applies request, record-count, and per-record size limits. Validation is deliberately non-persistent: submit records to validate their shape before handing them to an authorized import process.
+# eco-government-import-validator
 
-## Run locally
+**ECO-SYS | Government Import Validator**
 
-```sh
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/simoouahbiGHALINOA/eco-government-import-validator/blob/main/LICENSE.md)
+[![Technology: React and TypeScript](https://img.shields.io/badge/Technology-React%20and%20TypeScript-informational.svg)](https://github.com/simoouahbiGHALINOA/eco-government-import-validator)
+
+</div>
+
+---
+
+## Overview
+
+**eco-government-import-validator** is the ECO-SYS project for data import validation. It is maintained as
+an independent repository, with its own source, project identity, and release
+history. This README describes this repository specifically; it does not
+replace its project or claim features that are not implemented here.
+
+## Project layout
+
+- src/ - application or library source.
+- public/ - static assets, when used by this project.
+- .github/workflows/ - repository automation and CI.
+- LICENSE.md - the license terms applying to this repository.
+
+## Development
+
+The primary implementation technology is **React and TypeScript**.
+
+```powershell
 npm ci
-npm run check
-npm run lint
-npm test
+npm run dev
+npm run test:validator
+npm run test:reddit-worker
 npm run build
-npm start
 ```
 
-The HTTP server listens on `127.0.0.1:4173` by default; set `PORT` to change the port.
+Run the project-specific CI workflow before publishing changes. Add required
+credentials only through the host's secret manager; do not commit secrets.
 
-## API
+## Source language metrics
 
-- `GET /health` — readiness and service name.
-- `POST /validate` — validate `{ "records": [...] }`; invalid rows are returned with diagnostics, not persisted.
-- Maximum request body: 1 MiB.
-- Maximum batch: 1,000 records.
-- Maximum serialized record: 16 KiB.
+<!-- language-metrics:start -->
+| Language | Equal starter share | Measured source share | Files | File types | Starter |
+|----------|---------------------|-----------------------|-------|------------|---------|
+| 🦀 Rust | 12.5% | 0.7% | 1 | `.rs` | [Open](./starters/rust/README.md) |
+| 🐹 Go | 12.5% | 0.7% | 2 | `.go` | [Open](./starters/go/README.md) |
+| 🐍 Python | 12.5% | 1.6% | 4 | `.py` | [Open](./starters/python/README.md) |
+| 🔷 TypeScript | 12.5% | 54.9% | 31 | `.ts, .tsx` | [Open](./starters/typescript/README.md) |
+| ⚡ JavaScript | 12.5% | 17.4% | 8 | `.js, .mjs, .cjs` | [Open](./starters/javascript/README.md) |
+| 🗃️ SQL | 12.5% | 0.5% | 5 | `.sql` | [Open](./starters/sql/README.md) |
+| 🎨 CSS | 12.5% | 23.7% | 7 | `.css` | [Open](./starters/css/README.md) |
+| 🌐 HTML | 12.5% | 0.5% | 2 | `.html, .htm` | [Open](./starters/html/README.md) |
+<!-- language-metrics:end -->
 
-Example:
+## ECO-SYS integration
 
-```sh
-curl -sS -X POST http://127.0.0.1:4173/validate \
-  -H 'content-type: application/json' \
-  -d '{"records":[{"kind":"service","id":"permit-desk","name":"Permit desk","department":"Civic services","status":"active","updatedAt":"2026-10-12T12:00:00Z"}]}'
-```
+This repository includes an ecosystem config and an AES-256-GCM sealed config. The
+GitHub Actions workflow uses the repository secret `ECO_ENCRYPTION_KEY` to create
+and verify the encrypted artifact. Keep that key in repository Actions secrets;
+never commit the key itself.
 
-Rows identify their source index, validity, normalized record (when accepted), and diagnostics with stable `code`, `path`, and human-readable `message`. Entity-specific allowed fields are strict; IDs must be unique within a kind in one batch. Citizen imports intentionally accept only a name, optional email, and active/inactive status—do not send national identifiers or other unnecessary sensitive data.
+## License
 
-See [architecture](docs/architecture.md) and the [documentation index](docs/index.html).
+This repository's license is documented in [MIT](https://github.com/simoouahbiGHALINOA/eco-government-import-validator/blob/main/LICENSE.md).
+See the [ECO-SYS ecosystem](https://github.com/simoouahbiGHALINOA/HYPERSCALE-ecosystem)
+for related projects and shared tooling.
 
-## Privacy and deployment
+---
 
-The validator does not persist or authenticate submissions and binds to loopback by default. It is a local validation component, not a public import gateway. Production use requires an authorized caller, transport security, privacy controls, and a separate reviewed persistence/import workflow.
+<div align="center">
+
+[Repository](https://github.com/simoouahbiGHALINOA/eco-government-import-validator) | [README](https://github.com/simoouahbiGHALINOA/eco-government-import-validator#readme) | [License](https://github.com/simoouahbiGHALINOA/eco-government-import-validator/blob/main/LICENSE.md)
+
+</div>
