@@ -16,6 +16,7 @@
     "deploy:music": "npx --yes wrangler@4.168.0 deploy",
     "reddit:dev": "npx --yes --package=wrangler@4.168.0 --package=@napi-rs/keyring@1.3.0 wrangler dev --config wrangler.reddit.jsonc",
     "reddit:deploy": "npx --yes --package=wrangler@4.168.0 --package=@napi-rs/keyring@1.3.0 wrangler deploy --config wrangler.reddit.jsonc",
+    "test:validator": "tsc --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --skipLibCheck --types node --outDir dist src/domain.ts src/platform.ts src/server.ts && node --test test/server.test.mjs",
     "test:reddit-worker": "node --test api/reddit-automation-worker.test.mjs",
     "generate:language-metrics": "node scripts/generate-language-metrics.mjs",
     "generate:github-contributions": "node scripts/update-github-contribution-feed.mjs",
