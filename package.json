@@ -5,7 +5,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
-    "predev": "npm run generate:language-metrics && npm run generate:github-contributions",
+    "predev": "npm run generate:language-metrics",
     "prebuild": "npm run generate:language-metrics",
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -19,7 +19,6 @@
     "test:validator": "tsc --target ES2022 --module NodeNext --moduleResolution NodeNext --strict --skipLibCheck --types node --outDir dist src/domain.ts src/platform.ts src/server.ts && node --test test/server.test.mjs",
     "test:reddit-worker": "node --test api/reddit-automation-worker.test.mjs",
     "generate:language-metrics": "node scripts/generate-language-metrics.mjs",
-    "generate:github-contributions": "node scripts/update-github-contribution-feed.mjs",
     "ecosystem:seal": "node scripts/ecosystem-seal.mjs",
     "ecosystem:verify": "node scripts/ecosystem-verify.mjs"
   },
